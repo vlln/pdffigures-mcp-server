@@ -1,10 +1,11 @@
 # -----------------------------------------------------
 # Stage 1: Build Java/Scala components (pdffigures2)
 # -----------------------------------------------------
-FROM openjdk:11-jdk-slim AS builder
+FROM eclipse-temurin:11-jdk AS builder
 
 # 1. Install build dependencies (including sbt and git)
-RUN apt-get update && apt-get install -y \
+RUN sed -i 's|http://archive.ubuntu.com|http://mirrors.aliyun.com|g; s|http://security.ubuntu.com|http://mirrors.aliyun.com|g' /etc/apt/sources.list.d/*.sources 2>/dev/null; \
+    apt-get update && apt-get install -y \
     curl \
     gnupg \
     git \
@@ -12,8 +13,9 @@ RUN apt-get update && apt-get install -y \
     build-essential \
     python3-dev \
     # Add sbt repository and install sbt
-    && echo "deb https://repo.scala-sbt.org/scalasbt/debian all main" | tee /etc/apt/sources.list.d/sbt.list \
-    && curl -sL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x99E82A75642AC823" | apt-key add \
+    && mkdir -p /etc/apt/keyrings \
+    && curl -sL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x99E82A75642AC823" | gpg --dearmor > /etc/apt/keyrings/sbt.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/sbt.gpg] https://repo.scala-sbt.org/scalasbt/debian all main" | tee /etc/apt/sources.list.d/sbt.list \
     && apt-get update \
     && apt-get install -y sbt
 

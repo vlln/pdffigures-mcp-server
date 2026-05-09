@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# pdffigures2 — Extract figures, tables, and captions from scholarly PDFs.
+# Calls the pdffigures2 API (local or remote). Reads configuration from .env.
+#
+# Usage:
+#   pdffigures2 <pdf_path> [-o <output_dir>] [--quiet]
+#
+# Output:
+#   - JSON summary written to stdout (with local filePath for each figure)
+#   - Rendered PNG figures downloaded to <output_dir>/
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(realpath "$SCRIPT_DIR/../../..")"
+
+# --- load .env ---
+if [[ -f "$REPO_ROOT/.env" ]]; then
+  set -a
+  source "$REPO_ROOT/.env"
+  set +a
+fi
+
+# --- defaults ---
+API_URL="${PDFFIGURES2_API_URL:-http://localhost:5001/api/extract}"
+OUTPUT_DIR="./pdffigures2_output"
+QUIET=false
+PDF_PATH=""
+
+# --- usage ---
+usage() {
+  cat <<'EOF'
+Usage: pdffigures2 <pdf_path> [-o <output_dir>] [--quiet]
+
+Options:
+  -o, --output-dir DIR   Output directory for figures and metadata (default: ./pdffigures2_output)
+  --quiet                Suppress progress messages
+  -h, --help             Show this help
+
+Configuration is read from .env in the repository root.
+Set PDFFIGURES2_API_URL to point to the extraction server.
+EOF
+  exit 0
+}
+
+# --- parse args ---
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -o|--output-dir) OUTPUT_DIR="$2"; shift 2 ;;
+    --quiet) QUIET=true; shift ;;
+    -h|--help) usage ;;
+    -*) echo "ERROR: Unknown option: $1" >&2; usage ;;
+    *) PDF_PATH="$1"; shift ;;
+  esac
+done
+
+if [[ -z "$PDF_PATH" ]]; then
+  echo "ERROR: No PDF path provided." >&2
+  usage
+fi
+
+if [[ ! -f "$PDF_PATH" ]]; then
+  echo "ERROR: File not found: $PDF_PATH" >&2
+  exit 1
+fi
+
+# --- check dependencies ---
+if ! command -v curl &>/dev/null; then
+  echo "ERROR: curl is required but not found." >&2
+  exit 1
+fi
+
+# --- resolve paths ---
+PDF_ABS="$(realpath "$PDF_PATH")"
+PDF_NAME="$(basename "$PDF_ABS")"
+mkdir -p "$OUTPUT_DIR"
+OUTPUT_ABS="$(realpath "$OUTPUT_DIR")"
+
+# --- log helpers ---
+log() {
+  if [[ "$QUIET" != true ]]; then
+    echo "[pdffigures2] $*" >&2
+  fi
+}
+
+# --- call API ---
+log "Sending $PDF_NAME to $API_URL"
+
+START_TIME=$(date +%s)
+
+response="$(curl -s -X POST "$API_URL" -F "file=@$PDF_ABS")"
+curl_exit=$?
+
+if [[ $curl_exit -ne 0 ]]; then
+  echo "ERROR: API request failed (curl exit code $curl_exit)." >&2
+  exit 1
+fi
+
+# Check if response is valid JSON and not an error
+if ! echo "$response" | python3 -c "import sys,json; json.load(sys.stdin)" 2>/dev/null; then
+  echo "ERROR: Invalid response from API:" >&2
+  echo "$response" >&2
+  exit 1
+fi
+
+END_TIME=$(date +%s)
+ELAPSED=$((END_TIME - START_TIME))
+
+# --- download figures ---
+FIGURES_COUNT=$(echo "$response" | python3 -c "import sys,json; print(len(json.load(sys.stdin)))" 2>/dev/null || echo "?")
+log "Done in ${ELAPSED}s. Extracted $FIGURES_COUNT figures/tables."
+
+# Download each rendered figure and rewrite renderURL -> filePath
+if command -v python3 &>/dev/null; then
+  echo "$response" | python3 -c "
+import json, sys, os, urllib.request
+
+figures = json.load(sys.stdin)
+output_dir = '$OUTPUT_ABS'
+
+for fig in figures:
+    url = fig.get('renderURL', '')
+    if not url:
+        continue
+    filename = os.path.basename(url)
+    dest = os.path.join(output_dir, filename)
+    try:
+        urllib.request.urlretrieve(url, dest)
+        fig['filePath'] = dest
+        print(f'[pdffigures2] Downloaded: {filename}', file=sys.stderr)
+    except Exception as e:
+        fig['filePath'] = url
+        print(f'[pdffigures2] Download failed for {url}: {e}', file=sys.stderr)
+
+summary = {
+    'total': len(figures),
+    'figures': figures,
+    'figuresDir': output_dir,
+    'elapsedSeconds': $ELAPSED
+}
+print(json.dumps(summary, indent=2, ensure_ascii=False))
+"
+else
+  # Python not available: output raw API response
+  echo "$response"
+fi

@@ -1,6 +1,6 @@
 # Figure Extractor API and MCP Server
 
-Extract figures and tables from PDF documents using this FastAPI-based service. The Figure Extractor API and MCP Server provides a straightforward HTTP interface for PDFFigures 2.0, a robust figure extraction system developed by the Allen Institute for AI. 
+Extract figures and tables from PDF documents using this FastAPI-based service. The Figure Extractor API and MCP Server provides a straightforward HTTP interface for PDFFigures 2.0, a robust figure extraction system developed by the Allen Institute for AI.
 
 This API wrapper makes it ideal for integration into various applications and workflows, particularly for Retrieval-Augmented Generation (RAG) applications.
 
@@ -45,38 +45,40 @@ Automatically extract and catalog figures from medical research articles, captur
 3. *Academic Literature Review and Education*
 Quickly compile comprehensive visual libraries from academic publications, allowing researchers and educators to create teaching resources, compare research methodologies, and track visual trends across scientific disciplines.
 
-## Setup
+## Docker Deployment
 
-### Docker Deployment
+Build and start the extraction server:
 
-1. Clone the repository:
-
-    ```sh
-    git clone https://github.com/Huang-lab/figure-extractor.git
-    cd pdf-extraction
-    ```
-
-2. Build the Docker image:
-
-    ```sh
-    docker build -t pdf-extraction .
-    ```
-
-3. Run the Docker container:
-
-    ```sh
-    docker run -p 5001:5001 pdf-extraction
-    ```
+```sh
+docker build -t pdffigures2 .
+docker run -d -p 5001:5001 pdffigures2
+```
 
 ### Test the API
 
-- Open a web browser and navigate to `http://localhost:5001/docs` to view the API documentation.
+- Open `http://localhost:5001/docs` to view the API documentation.
 
-- Use the CLI to test the API. For example, to extract figures from a PDF, run the following command:
+- Use `curl` to test extraction from a PDF URL:
 
     ```sh
-    python figure_extractor.py <path_to_your_pdf>
+    curl -X POST http://localhost:5001/api/extract \
+      -F "pdf_url=https://example.com/sample.pdf"
     ```
+
+## Agent Skill (non-MCP)
+
+An API client that calls the extraction server and downloads rendered figures locally. Designed for agent environments without MCP support.
+
+```sh
+# Copy config and point to the server
+cp .env.example .env
+# (edit .env if the server is remote)
+
+# Run extraction against a local PDF
+skills/pdffigures2/scripts/pdffigures2 paper.pdf -o ./extracted/
+```
+
+The script POSTs the PDF to `PDFFIGURES2_API_URL`, downloads each rendered figure, and prints a structured JSON summary to stdout. See `skills/pdffigures2/SKILL.md` for the full agent-facing documentation.
 
 ## Usage
 
@@ -257,19 +259,44 @@ A JSON response example (`imageText` truncated for brevity):
 ]
 ```
 
+## Developer Setup
+
+Clone the repository if you want to modify the code or run locally without Docker:
+
+```sh
+git clone https://github.com/vlln/pdffigures-mcp-server.git
+cd pdffigures-mcp-server
+```
+
+### Testing with figure_extractor.py
+
+`figure_extractor.py` is a CLI tool for testing extraction against a running API server. It sends a local PDF to the API and downloads the extracted figures:
+
+```sh
+# Start the server first (via Docker or uvicorn), then:
+python figure_extractor.py <path-to-pdf> --output_dir ./output
+```
+
+Options:
+- `--output_dir` — Directory to save downloaded figures (default: `./output`)
+- `--url` — Custom API endpoint (default: `http://localhost:5001/api/extract`)
+
 ## App Structure
 
 ```
 project/
-├── Dockerfile                # Defines the Docker image for the FastAPI web service
-├── Dockerignore    
-├── app/                      # Contains the FastAPI web service code
-│   ├── __init__.py           # Initializes the FastAPI app
-│   ├── app.py                # Defines the API endpoints and MCP Server
-│   ├── service.py            # Contains the logic for running `pdffigures2`
-│   └── utils.py              # Utility functions for file handling
-├── figure_extractor.py       # CLI & Module for extracting figures and tables from a PDF file
-└── README.md                 
+├── Dockerfile                # Docker image (server + pdffigures2 JAR)
+├── .dockerignore
+├── .env.example              # Example config for the Agent Skill
+├── app/                      # FastAPI web service code
+│   ├── __init__.py
+│   ├── app.py                # API endpoints and MCP Server
+│   ├── service.py            # Runs pdffigures2 JAR via subprocess
+│   └── utils.py              # File I/O helpers
+├── skills/                   # Agent Skills (non-MCP alternative)
+│   └── pdffigures2/          # API client wrapper for pdffigures2
+├── figure_extractor.py       # CLI tool for testing extraction
+└── README.md
 ```
 
 
