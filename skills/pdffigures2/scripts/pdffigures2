@@ -103,6 +103,17 @@ if ! echo "$response" | python3 -c "import sys,json; json.load(sys.stdin)" 2>/de
   exit 1
 fi
 
+# Check for server-side error response
+echo "$response" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+if isinstance(data, dict) and 'error' in data:
+    print(f'ERROR: Server returned error: {data[\"error\"]}', file=sys.stderr)
+    if 'detail' in data:
+        print(f'Detail: {data[\"detail\"]}', file=sys.stderr)
+    sys.exit(1)
+" 2>/dev/null || { echo "ERROR: Extraction failed." >&2; exit 1; }
+
 END_TIME=$(date +%s)
 ELAPSED=$((END_TIME - START_TIME))
 

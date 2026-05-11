@@ -54,6 +54,8 @@ docker build -t pdffigures2 .
 docker run -d -p 5001:5001 pdffigures2
 ```
 
+The image is **~286MB** (Alpine-based, multi-stage build with minimal JRE via `jlink`).
+
 ### Test the API
 
 - Open `http://localhost:5001/docs` to view the API documentation.
@@ -285,7 +287,7 @@ Options:
 
 ```
 project/
-├── Dockerfile                # Docker image (server + pdffigures2 JAR)
+├── Dockerfile                # Multi-stage Alpine image (server + jlink JRE + pdffigures2 JAR)
 ├── .dockerignore
 ├── .env.example              # Example config for the Agent Skill
 ├── app/                      # FastAPI web service code
