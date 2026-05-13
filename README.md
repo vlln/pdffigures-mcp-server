@@ -56,18 +56,13 @@ docker run -d -p 5001:5001 pdffigures2
 
 The image is **~286MB** — optimized via Alpine base, `jlink` minimal JRE, and pip cleanup:
 
-```
-┌──────────┬───────┬────────┬───────────────┐
-│   指标   │ 原始  │ 优化后 │     变化      │
-├──────────┼───────┼────────┼───────────────┤
-│ 基础镜像 │ slim  │ alpine │     -70MB     │
-│ JRE      │  apt  │ jlink  │     +42MB     │
-│ pip 包   │ 原始  │ 清理后 │     -24MB     │
-│ 系统包   │  apt  │  apk   │     -12MB     │
-├──────────┼───────┼────────┼───────────────┤
-│ 镜像大小 │ 452MB │ 286MB  │ -166MB (-37%) │
-└──────────┴───────┴────────┴───────────────┘
-```
+| Metric | Original | Optimized | Change |
+| :--- | :--- | :--- | :--- |
+| Base Image | slim | alpine | -70MB |
+| JRE | apt | jlink | +42MB |
+| pip Packages | Original | Cleaned | -24MB |
+| System Packages | apt | apk | -12MB |
+| **Image Size** | **452MB** | **286MB** | **-166MB (-37%)** |
 
 ### Test the API
 
